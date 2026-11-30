@@ -277,11 +277,10 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
         qDebug() << "<> Paths set.";
     }
 
-    {  // network
+    {  // network (direct connection, no proxy)
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
         m_network = std::make_unique<QNetworkAccessManager>();
-        qDebug() << "Detecting proxy settings...";
-        QNetworkProxy proxy = QNetworkProxy::applicationProxy();
-        m_network->setProxy(proxy);
+        m_network->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     }
 
 #ifdef Q_OS_MACOS

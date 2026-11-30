@@ -154,6 +154,10 @@ void APIPage::loadSettings()
     QString customUserAgent = s->get("UserAgentOverride").toString();
     ui->userAgentLineEdit->setText(customUserAgent);
     ui->technicClientID->setText(s->get("TechnicClientID").toString());
+
+    // Discord Rich Presence
+    ui->discordRPCEnabled->setChecked(s->get("DiscordRPCEnabled").toBool());
+    ui->discordRPCClientID->setText(s->get("DiscordRPCClientID").toString());
 }
 
 void APIPage::applySettings()
@@ -202,6 +206,10 @@ void APIPage::applySettings()
     s->set("ModrinthToken", modrinthToken);
     s->set("UserAgentOverride", ui->userAgentLineEdit->text());
     s->set("TechnicClientID", ui->technicClientID->text());
+
+    // Discord Rich Presence
+    s->set("DiscordRPCEnabled", ui->discordRPCEnabled->isChecked());
+    s->set("DiscordRPCClientID", ui->discordRPCClientID->text().trimmed());
 }
 
 bool APIPage::apply()

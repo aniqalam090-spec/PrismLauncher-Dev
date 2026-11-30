@@ -74,6 +74,7 @@ class ThemeManager;
 class IconTheme;
 class BaseInstance;
 class MinecraftInstance;
+class DiscordRPC;
 
 class LogModel;
 
@@ -123,6 +124,8 @@ class Application : public QApplication {
 
     ThemeManager* themeManager() { return m_themeManager.get(); }
 
+    DiscordRPC* discordRPC() { return m_discordRPC.get(); }
+
     ExternalUpdater* updater() { return m_updater.get(); }
 
     void triggerUpdateCheck();
@@ -140,8 +143,6 @@ class Application : public QApplication {
     Status status() const { return m_status; }
 
     const QMap<QString, std::shared_ptr<BaseProfilerFactory>>& profilers() const { return m_profilers; }
-
-    void updateProxySettings(const QString& proxyTypeStr, const QString& addr, int port, const QString& user, const QString& password);
 
     QNetworkAccessManager* network();
 
@@ -257,6 +258,7 @@ class Application : public QApplication {
     std::unique_ptr<TranslationsModel> m_translations;
     std::unique_ptr<GenericPageProvider> m_globalSettingsProvider;
     std::unique_ptr<ThemeManager> m_themeManager;
+    std::unique_ptr<DiscordRPC> m_discordRPC;
 
     QMap<QString, std::shared_ptr<BaseProfilerFactory>> m_profilers;
 

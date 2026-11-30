@@ -58,6 +58,7 @@
 
 #include "ui/pages/BasePageProvider.h"
 #include "ui/pages/global/APIPage.h"
+#include "ui/pages/global/AIAssistantPage.h"
 #include "ui/pages/global/AccountListPage.h"
 #include "ui/pages/global/AppearancePage.h"
 #include "ui/pages/global/ExternalToolsPage.h"
@@ -65,7 +66,6 @@
 #include "ui/pages/global/LanguagePage.h"
 #include "ui/pages/global/LauncherPage.h"
 #include "ui/pages/global/MinecraftPage.h"
-#include "ui/pages/global/ProxyPage.h"
 
 #include "ui/setupwizard/AutoJavaWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
@@ -80,6 +80,8 @@
 #include "ui/pagedialog/PageDialog.h"
 
 #include "ui/themes/ThemeManager.h"
+
+#include "discord/DiscordRPC.h"
 
 #include "ApplicationMessage.h"
 
@@ -112,6 +114,8 @@
 
 #include <minecraft/auth/AccountList.h>
 #include "icons/IconList.h"
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
 #include "net/HttpMetaCache.h"
 
 #include "updater/ExternalUpdater.h"
@@ -737,13 +741,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting({ "MinecraftWinWidth", "MCWindowWidth" }, 854);
         m_settings->registerSetting({ "MinecraftWinHeight", "MCWindowHeight" }, 480);
 
-        // Proxy Settings
-        m_settings->registerSetting("ProxyType", "None");
-        m_settings->registerSetting({ "ProxyAddr", "ProxyHostName" }, "127.0.0.1");
-        m_settings->registerSetting("ProxyPort", 8080);
-        m_settings->registerSetting({ "ProxyUser", "ProxyUsername" }, "");
-        m_settings->registerSetting({ "ProxyPass", "ProxyPassword" }, "");
-
         // Memory - PakClient Optimized Defaults
         m_settings->registerSetting({ "MinMemAlloc", "MinMemoryAlloc" }, 1024);
         m_settings->registerSetting({ "MaxMemAlloc", "MaxMemoryAlloc" }, SysInfo::defaultMaxJvmMem());
@@ -917,6 +914,16 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Custom Technic Client ID
         m_settings->registerSetting("TechnicClientID", "");
 
+        // Discord Rich Presence
+        m_settings->registerSetting("DiscordRPCEnabled", true);
+        m_settings->registerSetting("DiscordRPCClientID", "");
+
+        // AI Assistant
+        m_settings->registerSetting("AIProviderIndex", 0);
+        m_settings->registerSetting("AISelectedModel", "");
+        m_settings->registerSetting("AIGeminiKey", "");
+        m_settings->registerSetting("AIGroqKey", "");
+
         // Init page provider
         {
             m_globalSettingsProvider = std::make_unique<GenericPageProvider>(tr("Settings"));
@@ -928,7 +935,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             m_globalSettingsProvider->addPage<AccountListPage>();
             m_globalSettingsProvider->addPage<APIPage>();
             m_globalSettingsProvider->addPage<ExternalToolsPage>();
-            m_globalSettingsProvider->addPage<ProxyPage>();
+            m_globalSettingsProvider->addPage<AIAssistantPage>();
         }
 
         PixmapCache::setInstance(new PixmapCache(this));
@@ -948,16 +955,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     QAccessible::installFactory(groupViewAccessibleFactory);
 #endif /* !QT_NO_ACCESSIBILITY */
 
-    // initialize network access and proxy setup
+    // initialize network access directly (no proxy support)
     {
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
         m_network.reset(new QNetworkAccessManager());
-        QString proxyTypeStr = settings()->get("ProxyType").toString();
-        QString addr = settings()->get("ProxyAddr").toString();
-        int port = settings()->get("ProxyPort").value<qint16>();
-        QString user = settings()->get("ProxyUser").toString();
-        QString pass = settings()->get("ProxyPass").toString();
-        updateProxySettings(proxyTypeStr, addr, port, user, pass);
-        qInfo() << "<> Network done.";
+        m_network->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        qInfo() << "<> Network done (direct connection).";
     }
 
     // Instance icons
@@ -973,6 +976,24 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // Themes
     m_themeManager = std::make_unique<ThemeManager>();
+
+    // Discord Rich Presence
+    {
+        m_discordRPC = std::make_unique<DiscordRPC>(this);
+        m_discordRPC->setEnabled(m_settings->get("DiscordRPCEnabled").toBool());
+        const QString rpcId = m_settings->get("DiscordRPCClientID").toString().trimmed();
+        m_discordRPC->setClientId(rpcId.isEmpty() ? BuildConfig.DISCORD_RPC_CLIENT_ID : rpcId);
+        m_discordRPC->setMenuPresence();
+        connect(m_settings.get(), &SettingsObject::SettingChanged, this, [this](const Setting& s, const QVariant& val) {
+            if (s.id() == "DiscordRPCEnabled") {
+                m_discordRPC->setEnabled(val.toBool());
+            } else if (s.id() == "DiscordRPCClientID") {
+                const QString id = val.toString().trimmed();
+                m_discordRPC->setClientId(id.isEmpty() ? BuildConfig.DISCORD_RPC_CLIENT_ID : id);
+            }
+        });
+        qInfo() << "<> Discord RPC initialized.";
+    }
 
 #ifdef Q_OS_MACOS
     // for macOS: getting directory settings will generate URL security-scoped bookmarks if needed and not present
@@ -1602,6 +1623,21 @@ bool Application::launch(MinecraftInstance* instance,
         connect(controller, &LaunchController::finished, this, &Application::controllerFinished);
         addRunningInstance();
         QMetaObject::invokeMethod(controller, &Task::start, Qt::QueuedConnection);
+        // Update Discord RPC to show playing state
+        if (m_discordRPC) {
+            auto* mc = qobject_cast<MinecraftInstance*>(instance);
+            QString ver, loader;
+            if (mc) {
+                auto* profile = mc->getPackProfile();
+                if (profile) {
+                    ver = profile->getComponentVersion("net.minecraft");
+                    loader = profile->getComponentVersion("net.fabricmc.fabric-loader");
+                    if (loader.isEmpty()) loader = profile->getComponentVersion("net.minecraftforge");
+                    if (loader.isEmpty()) loader = profile->getComponentVersion("net.neoforged.neoforge");
+                }
+            }
+            m_discordRPC->setPlayingPresence(instance->name(), ver, loader);
+        }
         return true;
     } else if (instance->isRunning()) {
         showInstanceWindow(instance, "console");
@@ -1685,6 +1721,11 @@ void Application::controllerFinished()
     }
     instance->setLaunchController(nullptr);
     subRunningInstance();
+
+    // Reset Discord RPC back to menu state
+    if (m_discordRPC) {
+        m_discordRPC->setMenuPresence();
+    }
 
     // quit when there are no more windows.
     if (shouldExitNow()) {
@@ -1803,58 +1844,6 @@ void Application::on_windowClose()
     if (shouldExitNow()) {
         exit(0);
     }
-}
-
-void Application::updateProxySettings(const QString& proxyTypeStr,
-                                      const QString& addr,
-                                      int port,
-                                      const QString& user,
-                                      const QString& password)
-{
-    // Set the application proxy settings.
-    if (proxyTypeStr == "SOCKS5") {
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy, addr, port, user, password));
-    } else if (proxyTypeStr == "HTTP") {
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, addr, port, user, password));
-    } else if (proxyTypeStr == "None") {
-        // If we have no proxy set, set no proxy and return.
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
-    } else {
-        // If we have "Default" selected, set Qt to use the system proxy settings.
-        QNetworkProxyFactory::setUseSystemConfiguration(true);
-    }
-
-    qDebug() << "Detecting proxy settings...";
-    QNetworkProxy proxy = QNetworkProxy::applicationProxy();
-    m_network->setProxy(proxy);
-
-    QString proxyDesc;
-    if (proxy.type() == QNetworkProxy::NoProxy) {
-        qDebug() << "Using no proxy is an option!";
-        return;
-    }
-    switch (proxy.type()) {
-        case QNetworkProxy::DefaultProxy:
-            proxyDesc = "Default proxy: ";
-            break;
-        case QNetworkProxy::Socks5Proxy:
-            proxyDesc = "Socks5 proxy: ";
-            break;
-        case QNetworkProxy::HttpProxy:
-            proxyDesc = "HTTP proxy: ";
-            break;
-        case QNetworkProxy::HttpCachingProxy:
-            proxyDesc = "HTTP caching: ";
-            break;
-        case QNetworkProxy::FtpCachingProxy:
-            proxyDesc = "FTP caching: ";
-            break;
-        default:
-            proxyDesc = "DERP proxy: ";
-            break;
-    }
-    proxyDesc += QString("%1:%2").arg(proxy.hostName()).arg(proxy.port());
-    qDebug() << proxyDesc;
 }
 
 HttpMetaCache* Application::metacache()

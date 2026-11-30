@@ -940,10 +940,15 @@ SET(LAUNCHER_SOURCES
     ui/pages/global/LauncherPage.cpp
     ui/pages/global/LauncherPage.h
     ui/pages/global/AppearancePage.h
-    ui/pages/global/ProxyPage.cpp
-    ui/pages/global/ProxyPage.h
     ui/pages/global/APIPage.cpp
     ui/pages/global/APIPage.h
+
+    ui/pages/global/AIAssistantPage.cpp
+    ui/pages/global/AIAssistantPage.h
+
+    # Discord Rich Presence
+    discord/DiscordRPC.h
+    discord/DiscordRPC.cpp
 
     # GUI - platform pages
     ui/pages/modplatform/CustomPage.cpp

@@ -221,6 +221,9 @@ set(Launcher_MATRIX_URL "" CACHE STRING "URL to the Matrix Space")
 # Discord URL
 set(Launcher_DISCORD_URL "" CACHE STRING "URL for the Discord guild.")
 
+# Discord Rich Presence Application ID (set to an app named "PakClient" from discord.com/developers/applications)
+set(Launcher_DISCORD_RPC_CLIENT_ID "" CACHE STRING "Discord Application Client ID for PakClient Rich Presence.")
+
 # Subreddit URL
 set(Launcher_SUBREDDIT_URL "" CACHE STRING "URL for the subreddit.")
 
