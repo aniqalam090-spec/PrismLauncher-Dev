@@ -33,7 +33,7 @@ Task::Ptr ResourceAPI::getProjectVersions(const VersionSearchArgs& args,
             qWarning() << "Error while parsing JSON response for getting versions:" << doc.error();
             qWarning() << *response;
             if (callbacks.onFail) {
-                callbacks.onFail(doc.error().toString(), -1);
+                callbacks.onFail(doc.error(), -1);
             }
             return;
         }
@@ -111,7 +111,7 @@ Task::Ptr ResourceAPI::getDependencyVersion(const DependencySearchArgs& args, co
             qWarning() << "Error while parsing JSON response for getting dependency version:" << doc.error();
             qWarning() << *response;
             if (callbacks.onFail) {
-                callbacks.onFail(doc.error().toString(), -1);
+                callbacks.onFail(doc.error(), -1);
             }
             return;
         }
