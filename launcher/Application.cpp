@@ -1473,7 +1473,8 @@ void Application::messageReceived(const QByteArray& message)
         bool isLoginAtempt = false;
         if (command == "import") {
             QString url = received.args["url"];
-            isLoginAtempt = !url.isEmpty() && normalizeImportUrl(url).scheme() == BuildConfig.LAUNCHER_APP_BINARY_NAME;
+            auto urlScheme = normalizeImportUrl(url).scheme();
+            isLoginAtempt = !url.isEmpty() && urlScheme == BuildConfig.LAUNCHER_APP_BINARY_NAME;
         }
         if (!isLoginAtempt) {
             qDebug() << "Received message" << message << "while still initializing. It will be ignored.";
@@ -1550,7 +1551,15 @@ JavaInstallList* Application::javalist()
 
 QIcon Application::logo()
 {
-    return QIcon(":/" + BuildConfig.LAUNCHER_SVGFILENAME);
+    static const QIcon s_logo = [] {
+        QIcon icon;
+        for (const int size : { 16, 24, 32, 48, 64, 128, 256, 512 }) {
+            icon.addFile(QStringLiteral(":/%1_%2.png").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME).arg(size), QSize(size, size));
+        }
+        icon.addFile(QStringLiteral(":/") + BuildConfig.LAUNCHER_SVGFILENAME);
+        return icon;
+    }();
+    return s_logo;
 }
 
 bool Application::openJsonEditor(const QString& filename)

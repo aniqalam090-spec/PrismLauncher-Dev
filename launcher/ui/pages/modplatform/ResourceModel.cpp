@@ -191,8 +191,10 @@ void ResourceModel::search()
             connect(job.get(), &NetJob::failed, job.get(), [weak, this](const QString& reason) {
                 int networkErrorCode = -1;
                 if (auto job = weak.lock()) {
-                    if (auto* failedAction = job->getFailedActions().at(0); failedAction) {
-                        networkErrorCode = failedAction->replyStatusCode();
+                    if (const auto failedActions = job->getFailedActions(); !failedActions.isEmpty()) {
+                        if (auto* failedAction = failedActions.at(0); failedAction) {
+                            networkErrorCode = failedAction->replyStatusCode();
+                        }
                     }
                 }
                 if (!s_runningModels.constFind(this).value()) {
@@ -229,8 +231,11 @@ void ResourceModel::search()
     connect(job.get(), &NetJob::failed, job.get(), [weak, this](const QString& reason) {
         int networkErrorCode = -1;
         if (auto job = weak.lock()) {
-            if (auto* failedAction = job->getFailedActions().at(0); failedAction) {
-                networkErrorCode = failedAction->replyStatusCode();
+            const auto& failedActions = job->getFailedActions();
+            if (!failedActions.isEmpty()) {
+                if (auto* failedAction = failedActions.at(0); failedAction) {
+                    networkErrorCode = failedAction->replyStatusCode();
+                }
             }
         }
         if (!s_runningModels.constFind(this).value()) {
@@ -407,15 +412,24 @@ std::optional<QIcon> ResourceModel::getIcon(const QModelIndex& index, const QUrl
     auto iconFetchAction = Net::ApiRequest::makeCached(url, cacheEntry);
 
     auto fullFilePath = cacheEntry->getFullPath();
-    connect(iconFetchAction.get(), &Task::succeeded, this, [this, url, fullFilePath, index] {
+    QPersistentModelIndex persistentIndex(index);
+    connect(iconFetchAction.get(), &Task::succeeded, this, [this, url, fullFilePath, persistentIndex] {
+        if (!s_runningModels.value(this, false)) {
+            return;
+        }
         auto icon = QIcon(fullFilePath);
         QPixmapCache::insert(url.toString(), icon.pixmap(icon.actualSize({ 64, 64 })));
 
         m_currentlyRunningIconActions.remove(url);
 
-        emit dataChanged(index, index, { Qt::DecorationRole });
+        if (persistentIndex.isValid()) {
+            emit dataChanged(persistentIndex, persistentIndex, { Qt::DecorationRole });
+        }
     });
     connect(iconFetchAction.get(), &Task::failed, this, [this, url] {
+        if (!s_runningModels.value(this, false)) {
+            return;
+        }
         m_currentlyRunningIconActions.remove(url);
         m_failedIconActions.insert(url);
     });
@@ -478,13 +492,16 @@ void ResourceModel::searchRequestForOneSucceeded(const ModPlatform::IndexedPack:
     endInsertRows();
 }
 
-void ResourceModel::searchRequestFailed([[maybe_unused]] const QString& reason, int networkErrorCode)
+void ResourceModel::searchRequestFailed(const QString& reason, int networkErrorCode)
 {
     switch (networkErrorCode) {
-        default:
+        default: {
             // Network error
-            QMessageBox::critical(nullptr, tr("Error"), tr("A network error occurred. Could not load mods."));
+            const QString msg = reason.isEmpty() ? tr("A network error occurred. Could not load mods.")
+                                                 : tr("A network error occurred. Could not load mods:\n%1").arg(reason);
+            QMessageBox::critical(nullptr, tr("Error"), msg);
             break;
+        }
         case 404:
             // 404 Not Found, some APIs return this when nothing is found, no need to bother the user
             break;

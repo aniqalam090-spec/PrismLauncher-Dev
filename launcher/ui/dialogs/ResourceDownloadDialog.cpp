@@ -201,7 +201,8 @@ void ResourceDownloadDialog::confirm()
         dependencyExtraInfo = task->getExtraInfo();
         for (const auto& dep : task->getDependecies()) {
             auto depExtra = dependencyExtraInfo.value(dep->pack->addonId.toString());
-            addResource(dep->pack, dep->version, "dependency", depExtra.requiredByIds.first());
+            const auto requiredBy = depExtra.requiredByIds.isEmpty() ? QString() : depExtra.requiredByIds.first();
+            addResource(dep->pack, dep->version, "dependency", requiredBy);
             depNames << dep->pack->name;
         }
     }
@@ -392,7 +393,7 @@ ResourceDownloadDialog* ResourceDownloadDialog::createMod(QWidget* parent,
 
     auto loaders = instance->getPackProfile()->getSupportedModLoaders().value_or(ModPlatform::ModLoaderTypes(0));
 
-    if (ModrinthAPI::validateModLoaders(loaders)) {
+    if (!loaders || ModrinthAPI::validateModLoaders(loaders)) {
         auto* page = Modrinth::createModPage(dialog, *instance);
         page->setSuppressInitialSearch(suppressInitialSearch);
         pages.append(page);

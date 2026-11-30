@@ -171,8 +171,11 @@ void ModpackListModel::performPaginatedSearch()
             connect(job.get(), &NetJob::failed, this, [weak, this](const QString& reason) {
                 int networkErrorCode = -1;
                 if (auto job = weak.lock()) {
-                    if (auto* failedAction = job->getFailedActions().at(0); failedAction) {
-                        networkErrorCode = failedAction->replyStatusCode();
+                    const auto& failedActions = job->getFailedActions();
+                    if (!failedActions.isEmpty()) {
+                        if (auto* failedAction = failedActions.at(0); failedAction) {
+                            networkErrorCode = failedAction->replyStatusCode();
+                        }
                     }
                 }
                 if (networkErrorCode == 404) {
@@ -212,8 +215,11 @@ void ModpackListModel::performPaginatedSearch()
     connect(netJob.get(), &NetJob::failed, this, [weak, this](const QString& reason) {
         int networkErrorCode = -1;
         if (auto job = weak.lock()) {
-            if (auto* failedAction = job->getFailedActions().at(0); failedAction) {
-                networkErrorCode = failedAction->replyStatusCode();
+            const auto& failedActions = job->getFailedActions();
+            if (!failedActions.isEmpty()) {
+                if (auto* failedAction = failedActions.at(0); failedAction) {
+                    networkErrorCode = failedAction->replyStatusCode();
+                }
             }
         }
         searchRequestFailed(reason, networkErrorCode);

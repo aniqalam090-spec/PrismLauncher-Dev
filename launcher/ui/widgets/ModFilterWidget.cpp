@@ -257,9 +257,11 @@ void ModFilterWidget::prepareBasicFilter()
         m_ui->rift->setChecked(loaders.testAnyFlag(ModPlatform::Rift));
         m_filter->loaders = loaders;
         auto def = m_instance->getPackProfile()->getComponentVersion("net.minecraft");
-        m_filter->versions.emplace_back(def);
-        m_ui->versions->setCheckedItems({ def });
-        m_ui->version->setCurrentIndex(m_ui->version->findText(def));
+        if (!def.isEmpty()) {
+            m_filter->versions.emplace_back(def);
+            m_ui->versions->setCheckedItems({ def });
+            m_ui->version->setCurrentIndex(m_ui->version->findText(def));
+        }
     } else {
         m_ui->hideInstalled->hide();
     }

@@ -175,7 +175,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto* titleLayout = new QVBoxLayout();
         titleLayout->setSpacing(1);
         auto* brandTitle = new QLabel("PakClient", brandWidget);
-        brandTitle->setStyleSheet("font-size: 15px; font-weight: 800; color: #00ff6a; letter-spacing: 0.5px;");
+        brandTitle->setStyleSheet("font-size: 15px; font-weight: 800; color: #00ff6a;");
         auto* brandSubtitle = new QLabel("by Aniq Alam", brandWidget);
         brandSubtitle->setStyleSheet("font-size: 10px; color: #7ba885; font-weight: 600;");
         titleLayout->addWidget(brandTitle);
@@ -425,7 +425,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     // load the news
     {
-        m_newsChecker->reloadNews();
+        if (!BuildConfig.NEWS_RSS_URL.isEmpty()) {
+            m_newsChecker->reloadNews();
+        }
         updateNewsLabel();
     }
 

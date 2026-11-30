@@ -378,6 +378,8 @@ Section "@Launcher_DisplayName@"
   SectionIn RO
 
   nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@.exe /F'
+  IfSilent 0 +2
+    Sleep 600
 
   SetOutPath $INSTDIR
 
@@ -474,6 +476,8 @@ SectionEnd
 Section "Uninstall"
 
   nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@.exe /F'
+  IfSilent 0 +2
+    Sleep 600
 
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\@Launcher_CommonName@"
   DeleteRegKey HKCU SOFTWARE\@Launcher_CommonName@
@@ -520,5 +524,13 @@ ${GetOptions} $R0 "/NoShortcuts" $R1
 ${IfNot} ${Errors}
   !insertmacro UnselectSection ${SM_SHORTCUTS}
   !insertmacro UnselectSection ${DESKTOP_SHORTCUTS}
+${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+${GetParameters} $R0
+${GetOptions} $R0 "/LaunchAfter" $R1
+${IfNot} ${Errors}
+  Exec '"$INSTDIR\@Launcher_APP_BINARY_NAME@.exe"'
 ${EndIf}
 FunctionEnd

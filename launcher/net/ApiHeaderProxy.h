@@ -72,7 +72,7 @@ class ApiHeaderProxy : public HeaderProxy {
             hdrs.append({ .headerName = "x-api-key", .headerValue = APPLICATION->getFlameAPIKey().toUtf8() });
         } else if (host == QUrl(BuildConfig.MODRINTH_PROD_URL).host() || host == QUrl(BuildConfig.MODRINTH_STAGING_URL).host()) {
             QString token = APPLICATION->getModrinthAPIToken();
-            if (!token.isNull()) {
+            if (!token.isEmpty()) {
                 hdrs.append({ .headerName = "Authorization", .headerValue = token.toUtf8() });
             }
         }

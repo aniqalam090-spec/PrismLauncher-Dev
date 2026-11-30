@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ModrinthAPI.h"
+#include <QUrlQuery>
 #include <array>
 
 #include "Application.h"
@@ -64,22 +65,26 @@ QString mapMCVersionToModrinth(const Version& v)
 
 QString getGameVersionsString(const std::vector<Version>& mcVersions)
 {
-    QString s;
+    QStringList list;
     for (const auto& ver : mcVersions) {
-        s += QString("\"%1\",").arg(mapMCVersionToModrinth(ver));
+        const auto mapped = mapMCVersionToModrinth(ver);
+        if (!mapped.isEmpty()) {
+            list << QString("\"%1\"").arg(mapped);
+        }
     }
-    s.remove(s.length() - 1, 1);  // remove last comma
-    return s;
+    return list.join(',');
 }
 
 QString getGameVersionsArray(const std::vector<Version>& mcVersions)
 {
-    QString s;
+    QStringList list;
     for (const auto& ver : mcVersions) {
-        s += QString(R"("versions:%1",)").arg(mapMCVersionToModrinth(ver));
+        const auto mapped = mapMCVersionToModrinth(ver);
+        if (!mapped.isEmpty()) {
+            list << QString(R"("versions:%1")").arg(mapped);
+        }
     }
-    s.remove(s.length() - 1, 1);  // remove last comma
-    return s.isEmpty() ? QString() : s;
+    return list.join(',');
 }
 
 QString getSideFilters(ModPlatform::SideType side)
@@ -284,10 +289,18 @@ auto ModrinthAPI::getVersionsURL(const VersionSearchArgs& args) const -> std::op
 {
     QStringList getArguments;
     if (args.mcVersions.has_value()) {
-        getArguments.append(QString("game_versions=[%1]").arg(getGameVersionsString(args.mcVersions.value())));
+        const auto gameVersions = getGameVersionsString(args.mcVersions.value());
+        if (!gameVersions.isEmpty()) {
+            const auto versionsJson = QString("[%1]").arg(gameVersions);
+            getArguments.append(QString("game_versions=%1").arg(QString::fromUtf8(QUrl::toPercentEncoding(versionsJson))));
+        }
     }
     if (args.loaders.has_value()) {
-        getArguments.append(QString("loaders=[\"%1\"]").arg(getModLoaderStrings(args.loaders.value()).join("\",\"")));
+        const auto loaderStrings = getModLoaderStrings(args.loaders.value());
+        if (!loaderStrings.isEmpty()) {
+            const auto loadersJson = QString("[\"%1\"]").arg(loaderStrings.join("\",\""));
+            getArguments.append(QString("loaders=%1").arg(QString::fromUtf8(QUrl::toPercentEncoding(loadersJson))));
+        }
     }
     getArguments.append(QString("include_changelog=%1").arg(args.includeChangelog ? "true" : "false"));
 
@@ -297,14 +310,25 @@ auto ModrinthAPI::getVersionsURL(const VersionSearchArgs& args) const -> std::op
 
 std::optional<QString> ModrinthAPI::getDependencyURL(const DependencySearchArgs& args) const
 {
-    return args.dependency.version.length() != 0
-               ? QString("%1/version/%2").arg(BuildConfig.MODRINTH_PROD_URL, args.dependency.version)
-               : QString(R"(%1/project/%2/version?game_versions=["%3"]&loaders=["%4"]&include_changelog=%5)")
-                     .arg(BuildConfig.MODRINTH_PROD_URL)
-                     .arg(args.dependency.addonId.toString())
-                     .arg(mapMCVersionToModrinth(args.mcVersion))
-                     .arg(getModLoaderStrings(args.loader).join("\",\""))
-                     .arg(args.includeChangelog ? "true" : "false");
+    if (args.dependency.version.length() != 0) {
+        return QString("%1/version/%2").arg(BuildConfig.MODRINTH_PROD_URL, args.dependency.version);
+    }
+
+    QStringList getArguments;
+    const auto mcVer = mapMCVersionToModrinth(args.mcVersion);
+    if (!mcVer.isEmpty()) {
+        const auto versionsJson = QString("[\"%1\"]").arg(mcVer);
+        getArguments.append(QString("game_versions=%1").arg(QString::fromUtf8(QUrl::toPercentEncoding(versionsJson))));
+    }
+    const auto loaderStrings = getModLoaderStrings(args.loader);
+    if (!loaderStrings.isEmpty()) {
+        const auto loadersJson = QString("[\"%1\"]").arg(loaderStrings.join("\",\""));
+        getArguments.append(QString("loaders=%1").arg(QString::fromUtf8(QUrl::toPercentEncoding(loadersJson))));
+    }
+    getArguments.append(QString("include_changelog=%1").arg(args.includeChangelog ? "true" : "false"));
+
+    return QString("%1/project/%2/version?%3")
+        .arg(BuildConfig.MODRINTH_PROD_URL, args.dependency.addonId.toString(), getArguments.join('&'));
 }
 
 Net::RPC::Spec<ModPlatform::IndexedPack> ModrinthAPI::getProject(const QString& id) const
@@ -341,18 +365,19 @@ Net::RPC::Spec<QList<ModPlatform::IndexedPack>> ModrinthAPI::searchProjects(cons
 
 QUrl ModrinthAPI::searchProjectsURL(const SearchArgs& args)
 {
-    QStringList getArguments;
-    getArguments.append(QString("offset=%1").arg(args.offset));
-    getArguments.append(QString("limit=25"));
-    if (args.search.has_value()) {
-        getArguments.append(QString("query=%1").arg(args.search.value()));
+    QUrl url(BuildConfig.MODRINTH_PROD_URL + "/search");
+    QUrlQuery query;
+    query.addQueryItem("offset", QString::number(args.offset));
+    query.addQueryItem("limit", "25");
+    if (args.search.has_value() && !args.search->isEmpty()) {
+        query.addQueryItem("query", args.search.value());
     }
     if (args.sorting.has_value()) {
-        getArguments.append(QString("index=%1").arg(args.sorting.value().name));
+        query.addQueryItem("index", args.sorting.value().name);
     }
-    getArguments.append(QString("facets=%1").arg(createFacets(args)));
-
-    return BuildConfig.MODRINTH_PROD_URL + "/search?" + getArguments.join('&');
+    query.addQueryItem("facets", createFacets(args));
+    url.setQuery(query);
+    return url;
 };
 
 std::pair<Task::Ptr, QByteArray*> ModrinthAPI::getModCategories() const

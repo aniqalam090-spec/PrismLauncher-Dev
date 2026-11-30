@@ -57,7 +57,9 @@ class ModrinthAPI final : public ResourceAPI {
    private:
     static auto getMultipleModInfoURL(const QStringList& ids) -> QString
     {
-        return BuildConfig.MODRINTH_PROD_URL + QString("/projects?ids=[\"%1\"]").arg(ids.join("\",\""));
+        // Properly percent-encode the JSON array string so IDs with special chars are safe
+        QString jsonArray = QString("[\"%1\"]").arg(ids.join("\",\""));
+        return BuildConfig.MODRINTH_PROD_URL + "/projects?ids=" + QUrl::toPercentEncoding(jsonArray);
     };
 
     auto getVersionsURL(const VersionSearchArgs& args) const -> std::optional<QString> override;

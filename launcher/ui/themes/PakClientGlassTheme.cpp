@@ -185,7 +185,6 @@ QString PakClientGlassTheme::appStyleSheet()
         "    border: none;\n"
         "    border-radius: 10px;\n"
         "    padding: 8px 22px;\n"
-        "    letter-spacing: 0.5px;\n"
         "}\n"
         "QToolButton[defaultAction=\"actionLaunchInstance\"]:hover,\n"
         "QToolButton#actionLaunchInstance:hover {\n"
@@ -324,7 +323,8 @@ QString PakClientGlassTheme::appStyleSheet()
         "    background: rgba(3,18,8,0.90);\n"
         "}\n"
         "QRadioButton::indicator:checked {\n"
-        "    background: radial-gradient(circle, #00cc55 0%, #007a30 100%);\n"
+        "    background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,\n"
+        "        stop:0 #00cc55, stop:1 #007a30);\n"
         "    border: 1px solid #00cc55;\n"
         "}\n"
 

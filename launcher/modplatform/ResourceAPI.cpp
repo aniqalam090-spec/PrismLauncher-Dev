@@ -32,6 +32,9 @@ Task::Ptr ResourceAPI::getProjectVersions(const VersionSearchArgs& args,
         if (!doc) {
             qWarning() << "Error while parsing JSON response for getting versions:" << doc.error();
             qWarning() << *response;
+            if (callbacks.onFail) {
+                callbacks.onFail(doc.error().toString(), -1);
+            }
             return;
         }
 
@@ -72,8 +75,10 @@ Task::Ptr ResourceAPI::getProjectVersions(const VersionSearchArgs& args,
     QObject::connect(netJob.get(), &NetJob::failed, netJob.get(), [weak, callbacks](const QString& reason) {
         int networkErrorCode = -1;
         if (auto netJob = weak.lock()) {
-            if (auto* failedAction = netJob->getFailedActions().at(0); failedAction) {
-                networkErrorCode = failedAction->replyStatusCode();
+            if (const auto failedActions = netJob->getFailedActions(); !failedActions.isEmpty()) {
+                if (auto* failedAction = failedActions.at(0); failedAction) {
+                    networkErrorCode = failedAction->replyStatusCode();
+                }
             }
         }
         callbacks.onFail(reason, networkErrorCode);
@@ -105,6 +110,9 @@ Task::Ptr ResourceAPI::getDependencyVersion(const DependencySearchArgs& args, co
         if (!doc) {
             qWarning() << "Error while parsing JSON response for getting dependency version:" << doc.error();
             qWarning() << *response;
+            if (callbacks.onFail) {
+                callbacks.onFail(doc.error().toString(), -1);
+            }
             return;
         }
 
@@ -151,8 +159,10 @@ Task::Ptr ResourceAPI::getDependencyVersion(const DependencySearchArgs& args, co
     QObject::connect(netJob.get(), &NetJob::failed, netJob.get(), [weak, callbacks](const QString& reason) {
         int networkErrorCode = -1;
         if (auto netJob = weak.lock()) {
-            if (auto* failedAction = netJob->getFailedActions().at(0); failedAction) {
-                networkErrorCode = failedAction->replyStatusCode();
+            if (const auto failedActions = netJob->getFailedActions(); !failedActions.isEmpty()) {
+                if (auto* failedAction = failedActions.at(0); failedAction) {
+                    networkErrorCode = failedAction->replyStatusCode();
+                }
             }
         }
         callbacks.onFail(reason, networkErrorCode);

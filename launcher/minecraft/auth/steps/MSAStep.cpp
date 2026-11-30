@@ -36,69 +36,80 @@
 #include "MSAStep.h"
 
 #include <QAbstractOAuth2>
-#include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QOAuthHttpServerReplyHandler>
-#include <QOAuthOobReplyHandler>
 
 #include "Application.h"
 #include "BuildConfig.h"
-#include "FileSystem.h"
 
-#include <QProcess>
-#include <QSettings>
-#include <QStandardPaths>
-
-bool isSchemeHandlerRegistered()
+namespace {
+QString buildCallbackHtml()
 {
-#ifdef Q_OS_LINUX
-    QProcess process;
-    process.start("xdg-mime", { "query", "default", "x-scheme-handler/" + BuildConfig.LAUNCHER_APP_BINARY_NAME });
-    process.waitForFinished();
-    QString output = process.readAllStandardOutput().trimmed();
+    if (!BuildConfig.LOGIN_CALLBACK_URL.isEmpty()) {
+        return QString(R"XXX(
+    <noscript>
+      <meta http-equiv="Refresh" content="0; URL=%1" />
+    </noscript>
+    Login Successful, redirecting...
+    <script>
+      window.location.replace("%1");
+    </script>
+    )XXX")
+            .arg(BuildConfig.LOGIN_CALLBACK_URL);
+    }
 
-    return output.contains(APPLICATION->desktopFileName());
-
-#elif defined(Q_OS_WIN)
-    QString regPath = QString("HKEY_CURRENT_USER\\Software\\Classes\\%1").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
-    QSettings settings(regPath, QSettings::NativeFormat);
-
-    const QString registeredRunCommand = settings.value("shell/open/command/.").toString().replace("\\", "/");
-    return registeredRunCommand.contains(QCoreApplication::applicationFilePath());
-#endif
-    return true;
+    return QStringLiteral(R"HTML(<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PakClient - Microsoft Sign-In</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #020c05;
+      color: #e2ffe8;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+    .card {
+      max-width: 440px;
+      padding: 32px 36px;
+      border-radius: 16px;
+      background: #04180a;
+      border: 1px solid #00cc55;
+      text-align: center;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    }
+    h1 { margin: 0 0 10px; font-size: 22px; color: #00ff6a; }
+    p { margin: 0; font-size: 14px; line-height: 1.5; color: #a8d4b2; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Login Successful</h1>
+    <p>Your Microsoft account is now connected to <strong>PakClient</strong>.<br/>You can safely close this browser tab and return to the launcher.</p>
+  </div>
+</body>
+</html>)HTML");
 }
-
-class CustomOAuthOobReplyHandler : public QOAuthOobReplyHandler {
-    Q_OBJECT
-
-   public:
-    explicit CustomOAuthOobReplyHandler(QObject* parent = nullptr) : QOAuthOobReplyHandler(parent)
-    {
-        connect(APPLICATION, &Application::oauthReplyRecieved, this, &QOAuthOobReplyHandler::callbackReceived);
-    }
-    ~CustomOAuthOobReplyHandler() override
-    {
-        disconnect(APPLICATION, &Application::oauthReplyRecieved, this, &QOAuthOobReplyHandler::callbackReceived);
-    }
-    QString callback() const override { return BuildConfig.LAUNCHER_APP_BINARY_NAME + "://oauth/microsoft"; }
-
-   protected:
-    void networkReplyFinished(QNetworkReply* reply) override
-    {
-        if (reply->error() != QNetworkReply::NoError) {
-            qWarning() << "OAuth2 request failed:" << reply->readAll();
-        }
-
-        QOAuthOobReplyHandler::networkReplyFinished(reply);
-    }
-};
+}  // namespace
 
 class LoggingOAuthHttpServerReplyHandler final : public QOAuthHttpServerReplyHandler {
     Q_OBJECT
 
    public:
-    explicit LoggingOAuthHttpServerReplyHandler(QObject* parent = nullptr) : QOAuthHttpServerReplyHandler(parent) {}
+    // Bind explicitly to 127.0.0.1 on a random port so the redirect_uri is
+    // "http://127.0.0.1:<port>/" — the form Azure app registrations accept for
+    // loopback redirect URIs (RFC 8252 §7.3).
+    explicit LoggingOAuthHttpServerReplyHandler(QObject* parent = nullptr)
+        : QOAuthHttpServerReplyHandler(QHostAddress::LocalHost, 0, parent)
+    {
+    }
 
    protected:
     void networkReplyFinished(QNetworkReply* reply) override
@@ -114,24 +125,12 @@ class LoggingOAuthHttpServerReplyHandler final : public QOAuthHttpServerReplyHan
 MSAStep::MSAStep(AccountData* data, bool silent) : AuthStep(data), m_silent(silent)
 {
     m_clientId = APPLICATION->getMSAClientID();
-    if (QCoreApplication::applicationFilePath().startsWith("/tmp/.mount_") || APPLICATION->isPortable() || !isSchemeHandlerRegistered())
+    // Always use loopback HTTP callback (http://127.0.0.1:<port>/), which is accepted by the Azure
+    // app registration across both installed and portable builds without needing custom URL schemes.
+    auto replyHandler = new LoggingOAuthHttpServerReplyHandler(this);
+    replyHandler->setCallbackText(buildCallbackHtml());
+    m_oauth2.setReplyHandler(replyHandler);
 
-    {
-        auto replyHandler = new LoggingOAuthHttpServerReplyHandler(this);
-        replyHandler->setCallbackText(QString(R"XXX(
-    <noscript>
-      <meta http-equiv="Refresh" content="0; URL=%1" />
-    </noscript>
-    Login Successful, redirecting...
-    <script>
-      window.location.replace("%1");
-    </script>
-    )XXX")
-                                          .arg(BuildConfig.LOGIN_CALLBACK_URL));
-        m_oauth2.setReplyHandler(replyHandler);
-    } else {
-        m_oauth2.setReplyHandler(new CustomOAuthOobReplyHandler(this));
-    }
     m_oauth2.setAuthorizationUrl(QUrl("https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize"));
     m_oauth2.setAccessTokenUrl(QUrl("https://login.microsoftonline.com/consumers/oauth2/v2.0/token"));
     m_oauth2.setScope("XboxLive.SignIn XboxLive.offline_access");
@@ -165,7 +164,7 @@ MSAStep::MSAStep(AccountData* data, bool silent) : AuthStep(data), m_silent(sile
         emit finished(state, message);
     });
     connect(&m_oauth2, &QOAuth2AuthorizationCodeFlow::error, this,
-            [this](const QString& error, const QString& errorDescription, const QUrl& uri) {
+            [this](const QString& error, const QString& errorDescription, [[maybe_unused]] const QUrl& uri) {
                 qWarning() << "Failed to login because" << error << errorDescription;
                 emit finished(AccountTaskState::STATE_FAILED_HARD, errorDescription);
             });
@@ -197,8 +196,11 @@ void MSAStep::perform()
         m_oauth2.setRefreshToken(m_data->msaToken.refresh_token);
         m_oauth2.refreshAccessToken();
     } else {
-        m_oauth2.setModifyParametersFunction(
-            [](QAbstractOAuth::Stage stage, QMultiMap<QString, QVariant>* map) { map->insert("prompt", "select_account"); });
+        m_oauth2.setModifyParametersFunction([](QAbstractOAuth::Stage stage, QMultiMap<QString, QVariant>* map) {
+            if (stage == QAbstractOAuth::Stage::RequestingAuthorization) {
+                map->insert("prompt", "select_account");
+            }
+        });
 
         *m_data = AccountData();
         m_data->msaClientID = m_clientId;

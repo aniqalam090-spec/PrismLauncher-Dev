@@ -184,8 +184,9 @@ set(Launcher_LOGIN_CALLBACK_URL "" CACHE STRING "URL that gets opened when the u
 set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" CACHE STRING "URL for legacy (<=1.5.2) FML Libraries.")
 
 ######## Set version numbers ########
-set(Launcher_VERSION_MAJOR 12)
-set(Launcher_VERSION_MINOR 0)
+# PakClient versioning — keep in sync with GitHub release tags (without 'v' prefix)
+set(Launcher_VERSION_MAJOR 1)
+set(Launcher_VERSION_MINOR 1)
 set(Launcher_VERSION_PATCH 0)
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")

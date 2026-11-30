@@ -325,6 +325,18 @@ void PrismExternalUpdater::offerUpdate(const QString& versionName,
         return;
     }
 
+    // Auto-install when triggered by background timer and auto_install is enabled.
+    bool autoInstall = priv->settings->value("auto_install", false).toBool();
+    if (!triggeredByUser && autoInstall) {
+        qDebug() << "Auto-installing update" << versionTag;
+        priv->settings->beginGroup("skip");
+        priv->settings->remove(versionTag);
+        priv->settings->endGroup();
+        priv->settings->sync();
+        performUpdate(versionTag);
+        return;
+    }
+
     UpdateAvailableDialog dlg(BuildConfig.printableVersionString(), versionName, releaseNotes);
 
     auto result = dlg.exec();

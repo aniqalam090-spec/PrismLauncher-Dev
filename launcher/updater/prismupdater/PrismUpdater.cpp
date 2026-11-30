@@ -955,6 +955,8 @@ void PrismUpdaterApp::performInstall(const QFileInfo& file)
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("__COMPAT_LAYER", "RUNASINVOKER");
         proc.setProcessEnvironment(env);
+        // Pass /S for silent install and /LaunchAfter so the app relaunches automatically.
+        proc.setArguments({ "/S", "/LaunchAfter" });
 #endif
         proc.setProgram(file.absoluteFilePath());
         bool result = proc.startDetached();
@@ -1260,7 +1262,13 @@ Result<int> PrismUpdaterApp::parseReleasePage(const QByteArray* response)
         TRY_INTO(release.draft, Json::requireBoolean(obj, "draft"))
         TRY_INTO(release.prerelease, Json::requireBoolean(obj, "prerelease"))
         release.body = obj["body"].toString();
-        release.version = Version(release.tag_name);
+        // Strip leading 'v'/'V' from tag names (e.g. "v1.1.0" -> "1.1.0") so
+        // FlexVer numeric comparison works correctly against "12.0.0" or "1.x.y".
+        QString normalizedTag = release.tag_name;
+        if (normalizedTag.startsWith('v') || normalizedTag.startsWith('V')) {
+            normalizedTag = normalizedTag.mid(1);
+        }
+        release.version = Version(normalizedTag);
 
         TRY_INTO(const auto& releaseAssetsObj, Json::requireArray(obj, "assets"))
         for (auto assetJson : releaseAssetsObj) {

@@ -73,7 +73,9 @@ jobs:
             cd "${d}" || continue
             PORT="$(echo -n ${d} | grep -o Portable || true)"
             INST="$(echo -n ${d} | grep -o Setup || true)"
+            W64="$(echo -n ${d} | grep -o w64 || true)"
             NAME="PakClient-Windows-MinGW"
+            test -z "${W64}" || NAME="${NAME}-w64"
             test -z "${PORT}" || NAME="${NAME}-Portable"
             if [ -n "${INST}" ]; then
               find . -name "*.exe" -exec cp {} ../release_assets/${NAME}-Setup-${{ env.VERSION }}.exe \;
