@@ -186,7 +186,7 @@ set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" 
 ######## Set version numbers ########
 # PakClient versioning — keep in sync with GitHub release tags (without 'v' prefix)
 set(Launcher_VERSION_MAJOR 1)
-set(Launcher_VERSION_MINOR 1)
+set(Launcher_VERSION_MINOR 2)
 set(Launcher_VERSION_PATCH 0)
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")
